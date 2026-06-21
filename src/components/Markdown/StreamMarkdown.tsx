@@ -1,10 +1,16 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StreamState } from '../../types';
 import StreamTable from './StreamTable';
 import CodeBlock from './CodeBlock';
 import TypingIndicator from '../UI/TypingIndicator';
+import {
+  getCompletedContent,
+  hasStreamingTable,
+  getStreamingTable,
+  getIncompleteContent
+} from '../../utils/markdownParser';
 
 interface StreamMarkdownProps {
   content: string;
@@ -13,41 +19,30 @@ interface StreamMarkdownProps {
 }
 
 const StreamMarkdown: React.FC<StreamMarkdownProps> = ({ content, streamState, isStreaming }) => {
-  const contentRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (contentRef.current && isStreaming) {
-      contentRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  const { completedContent, streamingTable, incompleteContent, hasTable } = useMemo(() => {
+    if (!isStreaming) {
+      return {
+        completedContent: content,
+        streamingTable: null,
+        incompleteContent: '',
+        hasTable: false
+      };
     }
-  }, [content, isStreaming]);
 
-  const displayContent = useMemo(() => {
-    if (!isStreaming) return content;
-    
-    const lines = content.split('\n');
-    const lastLine = lines[lines.length - 1];
-    
-    if (streamState.currentTable && !streamState.currentTable.isComplete) {
-      const tableLines: string[] = [];
-      let inTable = false;
-      
-      for (const line of lines) {
-        if (line.trim().startsWith('|') && line.trim().endsWith('|')) {
-          inTable = true;
-        } else if (inTable && line.trim() === '') {
-          inTable = false;
-        }
-        
-        if (!inTable || !streamState.currentTable?.isComplete) {
-          tableLines.push(line);
-        }
-      }
-      
-      return tableLines.join('\n');
-    }
-    
-    return content;
-  }, [content, streamState.currentTable, isStreaming]);
+    const completed = getCompletedContent(streamState);
+    const hasTable = hasStreamingTable(streamState);
+    const table = hasTable ? getStreamingTable(streamState) : null;
+    const incomplete = getIncompleteContent(streamState);
+
+    return {
+      completedContent: completed,
+      streamingTable: table,
+      incompleteContent: incomplete,
+      hasTable
+    };
+  }, [content, streamState, isStreaming]);
 
   const markdownComponents = useMemo(() => ({
     code({ inline, className, children, ...props }: any) {
@@ -168,28 +163,37 @@ const StreamMarkdown: React.FC<StreamMarkdownProps> = ({ content, streamState, i
   }
 
   return (
-    <div className="markdown-content" ref={contentRef}>
-      {streamState.currentTable && !streamState.currentTable.isComplete && (
-        <StreamTable
-          tableState={streamState.currentTable}
-          isStreaming={isStreaming}
-        />
-      )}
-      
-      {displayContent && (
+    <div className="markdown-content">
+      {completedContent && completedContent.trim() && (
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           components={markdownComponents}
         >
-          {displayContent}
+          {completedContent}
         </ReactMarkdown>
       )}
-      
+
+      {streamingTable && (
+        <StreamTable
+          tableState={streamingTable}
+          isStreaming={isStreaming}
+        />
+      )}
+
+      {isStreaming && incompleteContent && !hasTable && (
+        <div className="text-gray-300">
+          {incompleteContent}
+          <span className="inline-block w-1.5 h-4 ml-0.5 bg-green-500 rounded-sm animate-pulse align-middle" />
+        </div>
+      )}
+
       {isStreaming && (
-        <div className="mt-2">
+        <div ref={bottomRef} className="mt-2">
           <TypingIndicator />
         </div>
       )}
+
+      {!isStreaming && <div ref={bottomRef} />}
     </div>
   );
 };

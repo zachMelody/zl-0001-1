@@ -4,9 +4,12 @@ import {
   createInitialTableState,
   parseTableChar,
   isTableStart,
-  isTableComplete,
+  isTableRow,
+  isSeparatorLine,
   completeTable,
-  generateTableMarkdown
+  generateTableMarkdown,
+  canTableEnd,
+  hasPartialRow
 } from './tableParser';
 
 export const createInitialStreamState = (): StreamState => ({
@@ -39,28 +42,52 @@ export const parseIncremental = (state: StreamState, chunk: string): StreamState
 const parseChar = (state: StreamState, char: string): StreamState => {
   let newState = { ...state };
 
-  if (newState.currentTable) {
+  if (newState.currentTable && !newState.currentTable.isComplete) {
+    const prevRawBuffer = newState.currentTable.rawBuffer;
+    
     newState.currentTable = parseTableChar(char, newState.currentTable);
 
     if (char === '\n') {
-      const lastLine = newState.rawText.trim().split('\n').pop() || '';
-      if (isTableComplete(newState.rawText, newState.currentTable) && 
-          !isTableStart(lastLine) && 
-          newState.currentTable.rows.length > 0) {
-        newState.currentTable = completeTable(newState.currentTable);
-        
+      const currentLine = prevRawBuffer + char;
+      const trimmedLine = currentLine.trim();
+      const lineIsTableRow = isTableRow(trimmedLine);
+      
+      if (!lineIsTableRow && trimmedLine !== '') {
+        if (canTableEnd(newState.currentTable)) {
+          const tableContent = generateTableMarkdown(completeTable(newState.currentTable));
+          const tableNode: ParsedNode = {
+            id: generateId(),
+            type: 'table',
+            content: tableContent
+          };
+          newState.parsedNodes = [...newState.parsedNodes, tableNode];
+          newState.currentTable = null;
+          
+          newState.currentParagraph = trimmedLine;
+          
+          return newState;
+        }
+      }
+      
+      if (trimmedLine === '' && canTableEnd(newState.currentTable)) {
+        const tableContent = generateTableMarkdown(completeTable(newState.currentTable));
         const tableNode: ParsedNode = {
           id: generateId(),
           type: 'table',
-          content: generateTableMarkdown(newState.currentTable)
+          content: tableContent
         };
-        
         newState.parsedNodes = [...newState.parsedNodes, tableNode];
         newState.currentTable = null;
+        
+        return newState;
       }
     }
 
     return newState;
+  }
+
+  if (newState.currentTable?.isComplete) {
+    newState.currentTable = null;
   }
 
   if (newState.inCodeBlock) {
@@ -103,7 +130,7 @@ const parseChar = (state: StreamState, char: string): StreamState => {
     }
   }
 
-  if (char === '#' && !newState.currentHeading && newState.rawText.endsWith('\n')) {
+  if (char === '#' && !newState.currentHeading && (newState.rawText.endsWith('\n') || newState.rawText === '')) {
     newState.currentHeading = { level: 1, text: '' };
     return newState;
   }
@@ -191,16 +218,16 @@ const parseChar = (state: StreamState, char: string): StreamState => {
   }
 
   if (char === '*' || char === '_') {
-    const nextChar = state.rawText.slice(-1);
+    const prevChar = state.rawText.slice(-1);
     
-    if (!newState.inBold && (char === '*' && nextChar === '*')) {
+    if (!newState.inBold && (char === '*' && prevChar === '*')) {
       newState.inBold = true;
       newState.boldBuffer = '';
       newState.currentParagraph = newState.currentParagraph.slice(0, -1);
       return newState;
     }
     
-    if (newState.inBold && (char === '*' && nextChar === '*')) {
+    if (newState.inBold && (char === '*' && prevChar === '*')) {
       newState.inBold = false;
       const boldNode: ParsedNode = {
         id: generateId(),
@@ -212,13 +239,13 @@ const parseChar = (state: StreamState, char: string): StreamState => {
       return newState;
     }
 
-    if (!newState.inItalic && char === '*' && nextChar !== '*') {
+    if (!newState.inItalic && char === '*' && prevChar !== '*') {
       newState.inItalic = true;
       newState.italicBuffer = '';
       return newState;
     }
 
-    if (newState.inItalic && char === '*' && nextChar !== '*') {
+    if (newState.inItalic && char === '*' && prevChar !== '*') {
       newState.inItalic = false;
       const italicNode: ParsedNode = {
         id: generateId(),
@@ -257,14 +284,16 @@ const parseChar = (state: StreamState, char: string): StreamState => {
 export const finalizeParsing = (state: StreamState): StreamState => {
   let newState = { ...state };
 
-  if (newState.currentTable) {
-    newState.currentTable = completeTable(newState.currentTable);
-    const tableNode: ParsedNode = {
-      id: generateId(),
-      type: 'table',
-      content: generateTableMarkdown(newState.currentTable)
-    };
-    newState.parsedNodes = [...newState.parsedNodes, tableNode];
+  if (newState.currentTable && !newState.currentTable.isComplete) {
+    if (canTableEnd(newState.currentTable)) {
+      const completedTable = completeTable(newState.currentTable);
+      const tableNode: ParsedNode = {
+        id: generateId(),
+        type: 'table',
+        content: generateTableMarkdown(completedTable)
+      };
+      newState.parsedNodes = [...newState.parsedNodes, tableNode];
+    }
     newState.currentTable = null;
   }
 
@@ -304,6 +333,39 @@ export const finalizeParsing = (state: StreamState): StreamState => {
     newState.parsedNodes = [...newState.parsedNodes, codeNode];
     newState.inCodeBlock = false;
     newState.codeBlockBuffer = '';
+  }
+
+  if (newState.currentHeading) {
+    const headingNode: ParsedNode = {
+      id: generateId(),
+      type: 'heading',
+      content: newState.currentHeading.text.trim(),
+      level: newState.currentHeading.level
+    };
+    newState.parsedNodes = [...newState.parsedNodes, headingNode];
+    newState.currentHeading = null;
+  }
+
+  if (newState.inBold && newState.boldBuffer) {
+    const boldNode: ParsedNode = {
+      id: generateId(),
+      type: 'bold',
+      content: newState.boldBuffer
+    };
+    newState.parsedNodes = [...newState.parsedNodes, boldNode];
+    newState.inBold = false;
+    newState.boldBuffer = '';
+  }
+
+  if (newState.inItalic && newState.italicBuffer) {
+    const italicNode: ParsedNode = {
+      id: generateId(),
+      type: 'italic',
+      content: newState.italicBuffer
+    };
+    newState.parsedNodes = [...newState.parsedNodes, italicNode];
+    newState.inItalic = false;
+    newState.italicBuffer = '';
   }
 
   return newState;
@@ -349,9 +411,89 @@ export const getRenderableContent = (state: StreamState): string => {
     }
   }
 
-  if (state.currentTable) {
+  if (state.currentTable && !state.currentTable.isComplete) {
     content += generateTableMarkdown(state.currentTable) + '\n';
   }
+
+  if (state.currentParagraph) {
+    content += state.currentParagraph;
+  }
+
+  if (state.inBold && state.boldBuffer) {
+    content += `**${state.boldBuffer}`;
+  }
+
+  if (state.inItalic && state.italicBuffer) {
+    content += `*${state.italicBuffer}`;
+  }
+
+  if (state.inCodeBlock && state.codeBlockBuffer) {
+    content += `\`\`\`${state.codeBlockLanguage}\n${state.codeBlockBuffer}`;
+  }
+
+  if (state.currentHeading) {
+    content += `${'#'.repeat(state.currentHeading.level)} ${state.currentHeading.text}`;
+  }
+
+  return content;
+};
+
+export const getCompletedContent = (state: StreamState): string => {
+  let content = '';
+
+  for (const node of state.parsedNodes) {
+    switch (node.type) {
+      case 'heading':
+        content += `${'#'.repeat(node.level || 1)} ${node.content}\n\n`;
+        break;
+      case 'paragraph':
+        content += `${node.content}\n\n`;
+        break;
+      case 'code':
+        content += `\`\`\`${node.language || ''}\n${node.content}\n\`\`\`\n\n`;
+        break;
+      case 'table':
+        content += `${node.content}\n\n`;
+        break;
+      case 'list':
+        if (node.content.ordered) {
+          node.content.items.forEach((item: string, idx: number) => {
+            content += `${idx + 1}. ${item}\n`;
+          });
+        } else {
+          node.content.items.forEach((item: string) => {
+            content += `- ${item}\n`;
+          });
+        }
+        content += '\n';
+        break;
+      case 'bold':
+        content += `**${node.content}**`;
+        break;
+      case 'italic':
+        content += `*${node.content}*`;
+        break;
+      default:
+        content += node.content;
+    }
+  }
+
+  return content;
+};
+
+export const hasStreamingTable = (state: StreamState): boolean => {
+  return !!state.currentTable && !state.currentTable.isComplete;
+};
+
+export const getStreamingTable = (state: StreamState): TableState | null => {
+  if (state.currentTable && !state.currentTable.isComplete) {
+    return state.currentTable;
+  }
+  return null;
+};
+
+export const getIncompleteContent = (state: StreamState): string => {
+  let content = '';
 
   if (state.currentParagraph) {
     content += state.currentParagraph;

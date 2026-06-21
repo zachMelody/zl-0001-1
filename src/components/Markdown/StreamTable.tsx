@@ -29,30 +29,26 @@ const StreamTable: React.FC<StreamTableProps> = ({ tableState, isStreaming }) =>
               {Array.from({ length: columnCount }).map((_, idx) => (
                 <th
                   key={idx}
-                  className="px-4 py-3 font-medium border-b border-gray-700
-                             first:rounded-tl-lg last:rounded-tr-lg"
+                  className="px-4 py-3 font-medium border-b border-gray-700"
                 >
-                  <span className={`${!headers[idx] ? 'animate-pulse opacity-50' : ''}`}>
-                    {headers[idx] || (isStreaming ? '...' : '')}
+                  <span className={!headers[idx] ? 'opacity-0' : ''}>
+                    {headers[idx] || '\u00A0'}
                   </span>
                 </th>
               ))}
             </tr>
           </thead>
         )}
-        <tbody className="divide-y divide-gray-700/50">
+        <tbody>
           {rows.map((row, rowIdx) => (
             <tr
               key={rowIdx}
-              className={`${rowIdx % 2 === 0 ? 'bg-gray-900/50' : 'bg-gray-850/30'}
-                         hover:bg-gray-800/50 transition-colors
-                         animate-fadeIn`}
-              style={{ animationDelay: `${rowIdx * 50}ms` }}
+              className={`${rowIdx % 2 === 0 ? 'bg-gray-900/50' : 'bg-gray-850/30'} hover:bg-gray-800/50 transition-colors`}
             >
               {Array.from({ length: columnCount }).map((_, colIdx) => (
                 <td
                   key={colIdx}
-                  className="px-4 py-3 text-gray-300"
+                  className="px-4 py-3 text-gray-300 border-b border-gray-700/50"
                 >
                   {row[colIdx] || ''}
                 </td>
@@ -64,26 +60,24 @@ const StreamTable: React.FC<StreamTableProps> = ({ tableState, isStreaming }) =>
               {Array.from({ length: columnCount }).map((_, colIdx) => (
                 <td
                   key={colIdx}
-                  className="px-4 py-3 text-gray-400"
+                  className="px-4 py-3 text-gray-400 border-b border-gray-700/50"
                 >
-                  <span className={colIdx === partialRow.length - 1 ? 'animate-pulse' : ''}>
-                    {partialRow[colIdx] || ''}
-                    {colIdx === partialRow.length - 1 && (
-                      <span className="inline-block w-1.5 h-4 ml-1 bg-green-500 rounded-sm animate-pulse" />
-                    )}
-                  </span>
+                  {partialRow[colIdx] || ''}
+                  {colIdx === partialRow.length - 1 && (
+                    <span className="inline-block w-1 h-4 ml-1 bg-green-500 rounded-sm animate-pulse align-middle" />
+                  )}
                 </td>
               ))}
             </tr>
           )}
           {isStreaming && hasSeparator && rows.length === 0 && !partialRow && (
-            <tr className="bg-gray-800/30">
+            <tr className="bg-gray-900/50">
               {Array.from({ length: columnCount }).map((_, colIdx) => (
                 <td
                   key={colIdx}
-                  className="px-4 py-3"
+                  className="px-4 py-3 border-b border-gray-700/50"
                 >
-                  <div className="h-5 bg-gray-700/50 rounded animate-pulse" />
+                  <div className="h-5" />
                 </td>
               ))}
             </tr>

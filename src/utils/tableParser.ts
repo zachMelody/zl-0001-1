@@ -16,6 +16,11 @@ export const isTableStart = (text: string): boolean => {
   return trimmed.startsWith('|') && trimmed.length > 2;
 };
 
+export const isTableRow = (line: string): boolean => {
+  const trimmed = line.trim();
+  return trimmed.startsWith('|') && trimmed.endsWith('|') && trimmed.length > 2;
+};
+
 export const isSeparatorLine = (line: string): boolean => {
   const trimmed = line.trim();
   if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) {
@@ -43,13 +48,18 @@ export const parseTableChar = (char: string, state: TableState): TableState => {
 const processNewLine = (state: TableState): TableState => {
   const newState = { ...state };
 
-  if (newState.currentCell.trim() !== '' || newState.currentRow.length > 0) {
-    newState.currentRow.push(newState.currentCell.trim());
-    newState.currentCell = '';
+  const lineContent = state.rawBuffer.trim();
+  const lineIsTableRow = isTableRow(lineContent);
+
+  if (lineIsTableRow || newState.currentRow.length > 0 || newState.currentCell.trim() !== '') {
+    if (newState.currentCell.trim() !== '' || newState.currentRow.length > 0) {
+      newState.currentRow.push(newState.currentCell.trim());
+      newState.currentCell = '';
+    }
   }
 
   if (newState.currentRow.length > 0) {
-    if (isSeparatorLine(state.rawBuffer.trim())) {
+    if (isSeparatorLine(lineContent)) {
       newState.hasSeparator = true;
       newState.currentRow = [];
     } else if (!newState.hasSeparator) {
@@ -94,23 +104,14 @@ export const completeTable = (state: TableState): TableState => {
   return newState;
 };
 
-export const isTableComplete = (text: string, state: TableState): boolean => {
-  if (!state.hasSeparator || state.headers.length === 0) {
-    return false;
-  }
+export const canTableEnd = (state: TableState): boolean => {
+  return state.hasSeparator && state.headers.length > 0 && state.rows.length > 0;
+};
 
-  const lines = text.trim().split('\n');
-  const lastLine = lines[lines.length - 1].trim();
-
-  if (lastLine === '') {
-    return true;
-  }
-
-  if (!lastLine.startsWith('|') && state.rows.length > 0) {
-    return true;
-  }
-
-  return false;
+export const isLineNonTable = (line: string): boolean => {
+  const trimmed = line.trim();
+  if (trimmed === '') return false;
+  return !trimmed.startsWith('|');
 };
 
 export const getTableHeaders = (state: TableState): string[] => {
@@ -146,4 +147,12 @@ export const generateTableMarkdown = (state: TableState): string => {
   }
 
   return lines.join('\n');
+};
+
+export const getCurrentLineText = (state: TableState): string => {
+  return state.rawBuffer;
+};
+
+export const hasPartialRow = (state: TableState): boolean => {
+  return state.currentRow.length > 0 || state.currentCell !== '';
 };

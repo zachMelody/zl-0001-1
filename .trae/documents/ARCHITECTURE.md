@@ -16,14 +16,21 @@ graph TD
 
 ## 2. 技术描述
 
-- **前端框架**：React 18 + TypeScript 5 + Vite 5
-- **样式方案**：Tailwind CSS 3
-- **状态管理**：Zustand
-- **Markdown 解析**：自定义增量解析器 + react-markdown（备选）
-- **代码高亮**：react-syntax-highlighter
-- **图标库**：lucide-react
-- **数据模拟**：自定义 SSE Mock 服务，支持速度控制
-- **初始化工具**：vite-init
+* **前端框架**：React 18 + TypeScript 5 + Vite 5
+
+* **样式方案**：Tailwind CSS 3
+
+* **状态管理**：Zustand
+
+* **Markdown 解析**：自定义增量解析器 + react-markdown（备选）
+
+* **代码高亮**：react-syntax-highlighter
+
+* **图标库**：lucide-react
+
+* **数据模拟**：自定义 SSE Mock 服务，支持速度控制
+
+* **初始化工具**：vite-init
 
 ## 3. 目录结构
 
@@ -65,9 +72,9 @@ src/
 
 ## 4. 路由定义
 
-| 路由 | 用途 |
-|------|------|
-| / | 主页面，包含完整聊天界面 |
+| 路由 | 用途           |
+| -- | ------------ |
+| /  | 主页面，包含完整聊天界面 |
 
 ## 5. 核心数据结构
 
@@ -187,6 +194,7 @@ class IncrementalMarkdownParser {
 ### 6.3 流式表格渲染
 
 实现关键点：
+
 1. 识别表格开始（表头行）
 2. 识别分隔线行（`|---|---|`）
 3. 逐行解析数据行
@@ -262,3 +270,4 @@ function App() {
   }
 }
 ```
+

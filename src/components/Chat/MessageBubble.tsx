@@ -11,10 +11,11 @@ interface MessageBubbleProps {
 }
 
 const MessageBubble: React.FC<MessageBubbleProps> = ({ message, streamState, isStreaming }) => {
-  const { streamState: internalStreamState, renderContent } = useStreamMarkdown();
+  const { streamState: internalStreamState } = useStreamMarkdown();
 
   const isUser = message.role === 'user';
   const displayStreamState = streamState || internalStreamState;
+  const displayContent = message.content;
 
   return (
     <div
@@ -59,7 +60,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, streamState, isS
             ) : (
               <div className="text-sm">
                 <StreamMarkdown
-                  content={streamState ? message.content : renderContent}
+                  content={displayContent}
                   streamState={displayStreamState}
                   isStreaming={isStreaming || false}
                 />

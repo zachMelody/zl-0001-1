@@ -19,10 +19,16 @@ const MessageList: React.FC<MessageListProps> = ({
   const lastMessageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (lastMessageRef.current) {
-      lastMessageRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }
-  }, [messages, isStreaming]);
+    if (!isStreaming || !lastMessageRef.current) return;
+    
+    const rafId = requestAnimationFrame(() => {
+      if (lastMessageRef.current) {
+        lastMessageRef.current.scrollIntoView({ behavior: 'auto', block: 'end' });
+      }
+    });
+    
+    return () => cancelAnimationFrame(rafId);
+  }, [messages, currentStreamState, isStreaming]);
 
   if (messages.length === 0) {
     return (
